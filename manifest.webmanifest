@@ -1,0 +1,9 @@
+{
+  "name": "mellow days",
+  "short_name": "mellow days",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f0ea",
+  "theme_color": "#f4f0ea",
+  "icons": []
+}
