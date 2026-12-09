@@ -26,6 +26,11 @@ button,.button{cursor:pointer}button.primary{background:var(--ink);color:white;b
  <div class="count" id="countdown">--:--</div>
  <div class="next" id="nexttime">ぴよログを連携してね</div>
  <div class="divider"></div>
+ <div style="text-align:left;background:#f1eee8;border-radius:16px;padding:13px;margin-bottom:13px">
+  <div class="muted">NEXT NAP 🌙</div>
+  <div class="count" id="napTime" style="font-size:32px">--:--</div>
+  <div class="next" id="napNote">起床時刻を入力してね</div>
+ </div>
  <div class="row"><div><div class="muted">前回の授乳</div><b id="lasttime">--:--</b><div class="muted" id="lastamount">記録なし</div></div><div style="text-align:right"><div class="muted">授乳間隔</div><b id="intervalLabel">4時間</b><div class="muted" id="updated">未連携</div></div></div>
 </section>
 <nav>
@@ -44,6 +49,15 @@ button,.button{cursor:pointer}button.primary{background:var(--ink);color:white;b
 </section>
 <section id="baby" class="tabscreen">
  <div class="card"><h2>育児タイムライン ♡</h2><p class="note">ぴよログの記録と、アプリ内で追加した予定・メモを時系列で表示します。</p><div id="babyTimeline"><p class="muted">ぴよログを連携すると記録が表示されます。</p></div><button class="secondary" onclick="refreshFeed()">ぴよログを更新</button></div>
+ <div class="card"><h3>お昼寝予定の設定 🌙</h3>
+ <p class="note">最後に起きた時刻に、設定した活動時間を足して次のお昼寝予定を計算します。起床時刻はここで入力してください。</p>
+ <div class="field"><label>前回起きた時刻</label><input id="wakeTime" type="datetime-local"><button class="secondary" onclick="saveWakeTime()">起床時刻を保存</button></div>
+ <div class="field"><label>次のお昼寝の区分</label><select id="napStage"><option value="morning">朝寝に向けて</option><option value="midday">昼寝に向けて</option><option value="afternoon">夕寝に向けて</option></select></div>
+ <div class="field"><label>朝寝に向けた活動時間</label><select id="wakeMorning"></select></div>
+ <div class="field"><label>昼寝に向けた活動時間</label><select id="wakeMidday"></select></div>
+ <div class="field"><label>夕寝に向けた活動時間</label><select id="wakeAfternoon"></select></div>
+ <p class="note">活動時間は目安です。赤ちゃんの眠そうな様子に合わせて調整してください。</p>
+ </div>
  <div class="card"><h3>授乳間隔の設定</h3><label>次回の目安を計算する間隔</label><select id="interval"><option value="180">3時間</option><option value="210">3時間30分</option><option value="240" selected>4時間</option><option value="270">4時間30分</option><option value="300">5時間</option><option value="330">5時間30分</option><option value="360">6時間</option></select><p class="note">前回の授乳記録から計算する目安です。赤ちゃんの様子に合わせて調整してください。</p>
  <div class="field"><label>予定を追加</label><input id="planTime" type="datetime-local"><input id="planName" placeholder="例：お昼寝・お散歩"><button class="primary" onclick="addPlan()">予定を追加</button></div></div>
  <div class="card"><h3>ぴよログ連携</h3><label>データフィードURL（この端末内に保存）</label><input id="feedURL" type="password" autocomplete="off" placeholder="https://feed.piyolog.com/..."><button class="primary" onclick="saveAndRefresh()">URLを保存して接続</button><div class="row"><button class="smallbtn" onclick="refreshFeed()">記録を更新</button><button class="smallbtn" onclick="forgetFeed()">URLを削除</button></div><p class="note">URLはこのブラウザーのローカル保存領域に保存され、外部サーバーには送信しません。URLを知る人は記録を取得できるため、他人に共有しないでください。ぴよログ側のキャッシュにより反映が遅れる場合があります。</p><div id="feedStatus" class="muted">未接続</div></div>
@@ -58,6 +72,8 @@ const $=id=>document.getElementById(id);
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const put=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 let records=get('md_records',[]), plans=get('md_plans',[]), interval=Number(localStorage.getItem('md_interval')||240);
+let wakeTime=localStorage.getItem('md_wake_time')||'', napStage=localStorage.getItem('md_nap_stage')||'morning';
+let wakeDurations=get('md_wake_durations',{morning:120,midday:120,afternoon:120});
 let tasks={
  house:get('md_house',[{id:1,name:'洗濯をする',done:false},{id:2,name:'食器を洗う',done:false},{id:3,name:'リビングを片付ける',done:false},{id:4,name:'お風呂掃除',done:false}]),
  stream:get('md_stream',[{id:1,name:'配信企画を考える',done:false},{id:2,name:'サムネイルを作る',done:false},{id:3,name:'SNSで告知する',done:false}]),
@@ -77,8 +93,19 @@ function addPlan(){let t=$('planTime').value,n=$('planName').value.trim();if(!t|
 function parseDate(s){return new Date(s)}
 function feedingRecords(){return records.filter(r=>['Formula','BreastFeeding','ExpressedBreastMilk'].includes(r.type)).sort((a,b)=>parseDate(a.datetime)-parseDate(b.datetime))}
 function latestFeed(){return feedingRecords().at(-1)}
-function renderFeeding(){let r=latestFeed();if(!r){$('countdown').textContent='--:--';$('nexttime').textContent='授乳記録が見つかりません';$('lasttime').textContent='--:--';$('lastamount').textContent='記録なし';return}
+function renderFeeding(){let r=latestFeed();if(!r){$('countdown').textContent='--:--';$('nexttime').textContent='授乳記録が見つかりません';$('lasttime').textContent='--:--';$('lastamount').textContent='記録なし';$('intervalLabel').textContent=(interval/60)+'時間';return}
  let d=parseDate(r.datetime),next=new Date(d.getTime()+interval*60000);$('lasttime').textContent=d.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});$('lastamount').textContent=r.value?.value?`${r.value.value}${r.value.unit||'ml'}`:typeLabel(r.type);$('nexttime').textContent='次回の目安 '+next.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});$('intervalLabel').textContent=(interval/60)+'時間';$('updated').textContent='記録を取得済み';$('countdown').dataset.next=next.toISOString();tick()}
+
+function durationOptions(){return [60,75,90,105,120,135,150,165,180,195,210,225,240].map(v=>`<option value="${v}">${Math.floor(v/60)?Math.floor(v/60)+'時間':''}${v%60?v%60+'分':''}</option>`).join('')}
+function renderNapSettings(){['wakeMorning','wakeMidday','wakeAfternoon'].forEach((id,i)=>{let key=['morning','midday','afternoon'][i],el=$(id);el.innerHTML=durationOptions();el.value=String(wakeDurations[key]||120)});$('napStage').value=napStage;$('wakeTime').value=wakeTime;renderNap()}
+function saveWakeTime(){wakeTime=$('wakeTime').value;napStage=$('napStage').value;localStorage.setItem('md_wake_time',wakeTime);localStorage.setItem('md_nap_stage',napStage);renderNap();}
+function renderNap(){if(!document.getElementById('napTime'))return;let raw=wakeTime||$('wakeTime').value,stage=$('napStage').value,duration=wakeDurations[stage]||120;if(!raw){$('napTime').textContent='--:--';$('napNote').textContent='起床時刻を入力してね';return}let start=new Date(raw);if(Number.isNaN(start.getTime())){$('napTime').textContent='--:--';$('napNote').textContent='起床時刻を確認してね';return}let next=new Date(start.getTime()+duration*60000);$('napTime').textContent=next.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});$('napNote').textContent=`${stageLabel(stage)} · 起床 ${start.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})} ＋ ${durationLabel(duration)}`}
+function stageLabel(s){return ({morning:'朝寝に向けて',midday:'昼寝に向けて',afternoon:'夕寝に向けて'}[s]||'次のお昼寝')}
+function durationLabel(m){return `${Math.floor(m/60)}時間${m%60?m%60+'分':''}`}
+['wakeMorning','wakeMidday','wakeAfternoon'].forEach((id,i)=>{document.addEventListener('change',e=>{if(e.target&&e.target.id===id){let key=['morning','midday','afternoon'][i];wakeDurations[key]=Number(e.target.value);put('md_wake_durations',wakeDurations);renderNap()}})});
+$('napStage').addEventListener('change',()=>{napStage=$('napStage').value;localStorage.setItem('md_nap_stage',napStage);renderNap()});
+$('wakeTime').addEventListener('change',()=>{wakeTime=$('wakeTime').value;localStorage.setItem('md_wake_time',wakeTime);renderNap()});
+
 function typeLabel(t){return ({Formula:'ミルク',BreastFeeding:'母乳',ExpressedBreastMilk:'搾母乳'}[t]||'授乳')}
 function tick(){let n=$('countdown').dataset.next;if(!n)return;let ms=new Date(n)-new Date(),abs=Math.abs(ms),h=Math.floor(abs/3600000),m=Math.floor(abs%3600000/60000);$('countdown').textContent=(ms<0?'+' :'')+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
 function renderTimeline(){let all=[...records.map(r=>({datetime:r.datetime,name:typeLabel(r.type),detail:r.value?.value?`${r.value.value}${r.value.unit||'ml'}`:r.memo||'',kind:'record'})),...plans.map(p=>({datetime:p.datetime,name:p.name,detail:'アプリ内予定',kind:'plan'}))].sort((a,b)=>new Date(a.datetime)-new Date(b.datetime));$('babyTimeline').innerHTML=all.length?all.map(x=>`<div class="timeline"><span class="time">${new Date(x.datetime).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})}</span><span class="bubble">${x.kind==='plan'?'♡':'🍼'}</span><span style="flex:1"><b>${esc(x.name)}</b><div class="muted">${esc(x.detail||'')}</div></span><span class="pill">${x.kind==='plan'?'予定':'記録'}</span></div>`).join(''):'<p class="muted">表示できる記録はまだありません。</p>'}
@@ -86,6 +113,7 @@ async function saveAndRefresh(){let u=$('feedURL').value.trim();if(!u.startsWith
 async function refreshFeed(){let u=localStorage.getItem('md_feed_url')||$('feedURL').value.trim();if(!u){$('feedStatus').textContent='先にフィードURLを入力してください';return} $('feedStatus').textContent='ぴよログから取得中…';try{let res=await fetch(u,{method:'GET',cache:'no-store'});if(!res.ok)throw new Error('HTTP '+res.status);let data=await res.json();if(data.schema_version!==1||!Array.isArray(data.records))throw new Error('未対応のデータ形式');records=data.records;put('md_records',records);renderFeeding();renderTimeline();$('feedURL').value=u;$('feedStatus').textContent=`連携済み · ${records.length}件 · 生成 ${new Date(data.generated_at).toLocaleString('ja-JP')}`;}catch(e){$('feedStatus').textContent='取得できませんでした：'+e.message+'（URL・通信・ぴよログ側キャッシュを確認）';}}
 function forgetFeed(){localStorage.removeItem('md_feed_url');$('feedURL').value='';$('feedStatus').textContent='この端末からURLを削除しました。必要ならぴよログ側でもフィードを失効してください。'}
 $('interval').value=String(interval);$('interval').addEventListener('change',()=>{interval=Number($('interval').value);localStorage.setItem('md_interval',interval);renderFeeding()});
+renderNapSettings();
 setInterval(tick,1000);renderAll();renderTimeline();renderFeeding();if(localStorage.getItem('md_feed_url')){$('feedURL').value=localStorage.getItem('md_feed_url');refreshFeed()}
 if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script>
