@@ -1,4 +1,4 @@
-const CACHE='mellow-days-v5';
+const CACHE='mellow-days-v6';
 const ASSETS=['./','./index.html','./manifest.webmanifest'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('mellow-days-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
